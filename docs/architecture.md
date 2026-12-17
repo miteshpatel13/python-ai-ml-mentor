@@ -49,12 +49,16 @@ See [decisions/0001-plugin-architecture.md](decisions/0001-plugin-architecture.m
 - Official documentation is linked through one registry, not vendored.
 - There is no dependency on Engineering Mentor; every reference to it is conditional and has a fallback.
 
+## Distribution (Implemented)
+
+Published at `miteshpatel13/python-ai-ml-mentor`, listed in `mentors-marketplace` (catalog v1.1.0), and registered as a stack specialist in Engineering Mentor 2.4.1 (`docs/integrations/stack-specialists.md` in that repository).
+
 ## Persistence (Implemented)
 
 The plugin keeps no state of its own. Learner progress is a Markdown file in the user's working directory, written only with permission. Hooks keep no state.
 
 ## Planned
 
-- Add this plugin to `mentors-marketplace` and to Engineering Mentor's `docs/integrations/stack-specialists.md` once the repository is published. Both are changes to other repositories and need the owner's approval.
+- Record baseline eval scores (see `evals/README.md`).
 - Supporting reference files (`reference.md`) for skills that grow past the 500-line limit.
 - More eval cases once baseline eval runs are recorded.

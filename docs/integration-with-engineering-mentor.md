@@ -55,4 +55,4 @@ Python AI/ML Mentor may be stricter than Engineering Mentor for its domain, neve
 - The manifest declares no `dependencies`, so there is no install-time coupling or cycle.
 - Every `engineering-mentor:` reference is conditional and has a fallback (tested).
 - When `../engineering-mentor` exists, the integration tests also check that every referenced Engineering Mentor skill exists and run Engineering Mentor's packaging validator against this plugin.
-- Engineering Mentor is not modified by this plugin. Its `docs/integrations/stack-specialists.md` currently names only node-mentor; adding this plugin there is a separate, owner-approved change.
+- Engineering Mentor (2.4.1 and later) lists this plugin in its `docs/integrations/stack-specialists.md`, names the skills to consult for Python, ML and GenAI work, and checks with `scripts/validate_stack_independence.py` that its references to `python-ai-ml-mentor:` stay conditional. Nothing in this plugin depends on that.

@@ -45,6 +45,6 @@ Not run:
 
 ## Known limitations and next steps
 
-1. Publish the repository (`miteshpatel13/python-ai-ml-mentor`), then add it to `mentors-marketplace`. Optionally name it in Engineering Mentor's `docs/integrations/stack-specialists.md`. Both are owner-approved changes to other repositories.
+1. Done after this report: published to `miteshpatel13/python-ai-ml-mentor`, added to `mentors-marketplace` (v1.1.0; verified by a clean marketplace install), and registered in Engineering Mentor 2.4.1's stack-specialists integration.
 2. Run the evals and record baseline scores in `evals/README.md`.
 3. Optionally add a plugin icon for directory listing.
