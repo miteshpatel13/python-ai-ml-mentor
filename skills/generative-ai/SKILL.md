@@ -129,7 +129,7 @@ for name, p_in, p_out in [("small", Decimal("0.80"), Decimal("4.00")), ("large",
 ## Advanced Topics
 
 - **LLM-as-judge** calibrated against human labels (AI-51); pairwise comparisons for subjective quality.
-- **Routing:** cheap model first, escalate hard cases to a larger model.
+- **Routing:** cheap model first, escalate hard cases to a larger model; each route passes the task's evaluation first (AI-65, code in `llm-engineering`).
 - **Self-hosting open-weight models** (vLLM) for data residency or high volume; capacity planning becomes your job.
 - **Multimodal inputs** (images, PDFs) for document intelligence.
 - **Human-in-the-loop design:** drafts, approvals, confidence thresholds, feedback capture.

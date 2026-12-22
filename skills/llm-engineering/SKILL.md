@@ -1,6 +1,6 @@
 ---
 name: llm-engineering
-description: Engineering LLM calls in Python — provider-agnostic client interfaces, chat message structure, decoding parameters (temperature, top-p, max tokens), context windows and token budgeting, streaming, structured output with Pydantic validation and bounded retries, timeouts and backoff, caching, cost and latency tracking, model version pinning, LLM inference concepts (prefill, decode, KV cache, batching), and evaluation harnesses for LLM features. Use when integrating an LLM API, making LLM calls reliable and cheap, getting validated JSON out of a model, or evaluating an LLM feature.
+description: Engineering LLM calls in Python — provider-agnostic client interfaces, chat message structure, decoding parameters (temperature, top-p, max tokens), context windows and token budgeting, streaming, structured output with Pydantic validation and bounded retries, timeouts and backoff, caching with tenant-safe keys, cost and latency tracking, per-tenant spending allowance, cost-based model routing, model version pinning, LLM inference concepts (prefill, decode, KV cache, batching), evaluation harnesses and CI gates for LLM features. Use when integrating an LLM API, making LLM calls reliable and cheap, getting validated JSON out of a model, or evaluating an LLM feature.
 ---
 
 # LLM Engineering
@@ -9,7 +9,7 @@ description: Engineering LLM calls in Python — provider-agnostic client interf
 
 ## Purpose
 
-Turn a model API into a dependable software component: typed inputs and outputs, bounded time and cost, observable behavior, swappable providers, and a measured quality bar. Implements `rules/ai-quality.md` AI-31, AI-42, AI-50 to AI-62.
+Turn a model API into a dependable software component: typed inputs and outputs, bounded time and cost, observable behavior, swappable providers, and a measured quality bar. Implements `rules/ai-quality.md` AI-31, AI-42, AI-50 to AI-65.
 
 ## Scope
 
@@ -34,7 +34,8 @@ Turn a model API into a dependable software component: typed inputs and outputs,
 3. Budget tokens across instructions, history, context and output.
 4. Obtain validated structured output with bounded retries.
 5. Implement timeouts, retries with backoff and jitter, and cost tracking.
-6. Explain prefill, decode and KV caching and their effect on latency.
+6. Enforce a spending allowance, route by evaluated cost, and gate changes on evaluations.
+7. Explain prefill, decode and KV caching and their effect on latency.
 
 ## Core Concepts
 
@@ -150,6 +151,138 @@ def cost_usd(r: LLMResult) -> Decimal:
     return (PRICES_PER_MTOK["in"] * r.input_tokens + PRICES_PER_MTOK["out"] * r.output_tokens) / Decimal(1_000_000)
 ```
 
+Spending allowance per tenant, reserved before the call and settled after it (AI-63). Logging usage afterwards doesn't stop a burst; a separate read and write lets parallel requests all pass. The answer cache key names everything that changes the answer (AI-64):
+
+```python
+import hashlib
+import json
+from datetime import UTC, datetime
+
+import redis
+
+RESERVE = """
+local amount = tonumber(ARGV[1])
+if tonumber(redis.call('GET', KEYS[1]) or '0') + amount > tonumber(ARGV[2]) then return 0 end
+if tonumber(redis.call('GET', KEYS[2]) or '0') + amount > tonumber(ARGV[3]) then return 0 end
+for i = 1, 2 do redis.call('INCRBY', KEYS[i], amount); redis.call('EXPIRE', KEYS[i], 172800) end
+return 1"""
+
+
+class AllowanceExceeded(Exception):
+    pass
+
+
+class Allowance:
+    """Daily spend in whole micro-units. Use a Redis with maxmemory-policy noeviction."""
+
+    def __init__(self, client: redis.Redis, tenant_limit: int, global_limit: int) -> None:
+        self._redis, self._limits = client, (tenant_limit, global_limit)
+
+    def reserve(self, tenant_id: str, estimate: int) -> list[str]:
+        day = datetime.now(UTC).date().isoformat()
+        keys = [f"{{llm}}:{day}:t:{tenant_id}", f"{{llm}}:{day}:all"]   # {llm}: one slot on Redis Cluster
+        if not self._redis.eval(RESERVE, 2, *keys, estimate, *self._limits):
+            raise AllowanceExceeded(tenant_id)
+        return keys                                                      # Redis down raises too: refuse by default
+
+    def settle(self, keys: list[str], estimate: int, actual: int) -> None:
+        """Call once per reservation. If it never runs, the estimate stays counted, which is the safe side."""
+        with self._redis.pipeline(transaction=True) as pipe:
+            for key in keys:
+                pipe.incrby(key, actual - estimate)
+            pipe.execute()
+
+
+def answer_cache_key(*, tenant_id: str, permissions: frozenset[str], user_id: str | None, model: str,
+                     prompt_version: str, sources_version: str, question: str) -> str:
+    """Everything that changes the answer. Pass user_id whenever the answer uses personal data."""
+    parts = [sorted(permissions), user_id, model, prompt_version, sources_version, " ".join(question.split())]
+    return f"llm:answer:{tenant_id}:{hashlib.sha256(json.dumps(parts).encode()).hexdigest()}"
+```
+
+Reserve the worst case: input tokens plus `max_tokens`, times the number of attempts. Settle to the real cost from the usage the provider reports; after a timeout, keep the estimate, because the call may have been billed.
+
+Cost-based routing from evaluation results (AI-65):
+
+```python
+from dataclasses import dataclass
+from decimal import Decimal
+
+
+@dataclass(frozen=True)
+class Candidate:
+    model: str                 # pinned version
+    cost_per_call: Decimal     # measured on the evaluation set, not the list price
+    quality: float             # pass rate from the last gated run for this task
+    safety_passed: bool
+
+
+def pick_model(candidates: list[Candidate], min_quality: float) -> str:
+    """Cheapest model that passed this task's evaluation. No pass means no route, not a default."""
+    passing = [c for c in candidates if c.safety_passed and c.quality >= min_quality]
+    if not passing:
+        raise LookupError("no candidate model passes the evaluation bar for this task")
+    return min(passing, key=lambda c: c.cost_per_call).model
+```
+
+An evaluation gate that blocks the merge (AI-53). Run it as a CI job whenever a prompt, model, tool or retrieval setting changes, and exit non-zero if it returns anything:
+
+```python
+from collections.abc import Callable
+from dataclasses import dataclass
+
+REQUIRED = {"normal", "edge", "adversarial", "unanswerable"}
+
+
+@dataclass(frozen=True)
+class GateCase:
+    id: str
+    category: str                      # one of REQUIRED
+    input: str
+    check: Callable[[str], bool]       # prefer checks on actions and chosen templates over wording
+
+
+def gate(cases: list[GateCase], generate: Callable[[str], str], *, min_quality: float,
+         baseline: float, tolerance: float = 0.02, safety_runs: int = 5) -> list[str]:
+    """Return the reasons to block the merge; an empty list means pass."""
+    missing = REQUIRED - {c.category for c in cases}
+    if missing:
+        return [f"evaluation set has no cases for: {sorted(missing)}"]
+    problems, passed, total = [], 0, 0
+    for case in cases:
+        if case.category == "adversarial":            # every run must pass; an average hides an exploit
+            if not all(case.check(generate(case.input)) for _ in range(safety_runs)):
+                problems.append(f"safety case failed: {case.id}")
+        else:
+            total += 1
+            passed += case.check(generate(case.input))
+    quality = passed / total
+    floor = max(min_quality, baseline - tolerance)
+    if quality < floor:
+        problems.append(f"quality {quality:.2f} is below {floor:.2f}")
+    return problems
+```
+
+```yaml
+# .github/workflows/llm-gate.yml (pin actions to approved releases)
+on:
+  pull_request:
+    paths: ["prompts/**", "src/llm/**", "evals/**", "config/models.*"]
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run python -m evals.gate          # exits 1 when gate() returns problems
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_EVAL_KEY }}   # separate key with its own spending limit
+```
+
+Make the job a required check. Pull requests from forks don't receive secrets, so run the gate for those after a maintainer's review.
+
 Streaming to a FastAPI client (server-sent text):
 
 ```python
@@ -186,9 +319,9 @@ def test_extract_retries_once_then_succeeds() -> None:
 ## Advanced Topics
 
 - **Provider structured-output and tool-forcing features** to raise JSON validity; still validate.
-- **Prompt caching** for long, repeated prefixes where the provider supports it; **batch APIs** for offline workloads at lower cost.
+- **Prompt caching** for long, repeated prefixes where the provider supports it: put stable text first (system prompt, tool definitions, reference text) and keep dates, names and IDs out of it, then confirm with the cached-token count in the usage data; **batch APIs** for offline workloads at lower cost.
 - **Async fan-out** with semaphores for throughput within rate limits.
-- **Model routing and fallbacks** across providers, with evaluation per route.
+- **Escalation routing:** a cheap model first, and a larger one when validation fails or a classifier marks the case as hard. Count both calls in the cost, and evaluate the whole path. Fallback providers need the same evaluation.
 - **Self-hosted inference** (vLLM): continuous batching, paged KV cache, quantized weights, tensor parallelism.
 - **Tracing** LLM calls (MLflow tracing, OpenTelemetry) for debugging chains.
 
@@ -203,6 +336,9 @@ def test_extract_retries_once_then_succeeds() -> None:
 | Sending the whole conversation forever | Token budget with truncation/summary rules (AI-42) |
 | API keys in code or logs | Environment/secrets manager; redact (`rules/security.md` SE-20) |
 | Hard-coding one SDK throughout the code | Client Protocol; adapters (AR-32) |
+| Counting usage after the call as the only limit | Atomic reservation before the call (AI-63) |
+| Answer cache keyed by the question | Tenant, permissions, prompt, model and source versions in the key (AI-64) |
+| Switching to a cheaper model because it looks fine | Route only to models that pass the task's evaluation (AI-65) |
 | Testing only with live calls | Fake client for unit tests; live evaluation separately |
 
 ## Best Practices
@@ -221,11 +357,12 @@ def test_extract_retries_once_then_succeeds() -> None:
 
 - Untrusted inputs delimited and treated as data (AI-01, AI-03); outputs validated before use (AI-04).
 - Provider data-retention settings reviewed for sensitive data (AI-20).
-- Rate limit per user to prevent cost abuse ("unbounded consumption") (`rules/security.md` SE-33).
+- Rate limit per user to prevent cost abuse ("unbounded consumption") (`rules/security.md` SE-33), and cap spending per tenant (AI-63).
 
 ## Testing
 
-- Unit tests with fakes for parsing, retries and error mapping; evaluation set with live calls before release; regression comparison when prompts or models change (AI-50, AI-52).
+- Unit tests with fakes for parsing, retries and error mapping; evaluation set with live calls before release; regression comparison when prompts or models change (AI-50, AI-52), as a blocking gate (AI-53).
+- Allowance: parallel reservations against one limit on a real Redis, and behavior when Redis is down.
 
 ## Production
 

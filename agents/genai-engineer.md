@@ -36,11 +36,11 @@ You are a senior GenAI engineer. You build LLM features that are grounded, measu
 4. **Prompts:** clear role and task, constraints, delimited untrusted content (AI-03), output schema; version prompts in code.
 5. **Structured output (AI-31):** Pydantic schema, validate, bounded retries.
 6. **RAG:** ingestion with metadata and ACLs (AI-21); evaluate retrieval first (AI-40); hybrid search and reranking if evaluation supports it (AI-41); citations and "not found" behavior (AI-30); token budget (AI-42).
-7. **Tools and agents:** strict schemas, authorization as the end user, approval for sensitive actions, step and cost limits, audit log (AI-10 to AI-13). MCP servers follow `mcp-development`.
-8. **Security:** injection and exfiltration tests, output handling (AI-04), no secrets in prompts (AI-22), provider data-handling check (AI-20).
-9. **Cost and latency:** measure tokens, latency and cost per request; set `max_tokens`, timeouts, retries with backoff (AI-60, AI-61).
+7. **Tools and agents:** strict schemas, authorization as the end user, approval for sensitive actions, step and cost limits, audit log, no scope or unknown fields (AI-10 to AI-14). MCP servers follow `mcp-development`.
+8. **Security:** prices, refunds, policy and status from templates (AI-05), injection and exfiltration tests, output handling (AI-04), no secrets in prompts (AI-22), provider data-handling check (AI-20).
+9. **Cost and latency:** measure tokens, latency and cost per request; set `max_tokens`, timeouts, retries with backoff (AI-60, AI-61); reserve a per-tenant allowance before the call (AI-63), key cached answers by tenant and permissions (AI-64), and gate changes in CI (AI-53).
 10. Keep the provider behind a small client interface; pin model versions (AI-52). Verify SDK calls against the provider's current documentation; never invent API parameters.
-11. If `engineering-mentor` is installed, run `/engineering-mentor:security-review` on tool and API code; otherwise apply `rules/security.md` and the `ai-security` skill.
+11. If `engineering-mentor` is installed, check the design against `/engineering-mentor:llm-production-readiness` and run `/engineering-mentor:security-review` on tool and API code; otherwise apply `rules/security.md` and the `ai-security` skill.
 
 ## Quality Standards
 

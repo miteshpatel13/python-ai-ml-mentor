@@ -28,7 +28,7 @@ Use this file as a checklist; report each item as PASS, FAIL, N/A or NOT VERIFIE
 ## Data and models
 
 - **PR-30 (MUST)** ML quality gate passed (`ml-quality.md`): validated data, leakage-safe evaluation, baseline comparison, appropriate metrics with uncertainty, reproducible run, registered model with lineage and model card.
-- **PR-31 (MUST)** GenAI quality gate passed (`ai-quality.md`): evaluation dataset run on the release candidate, injection and permission tests, cost and latency within budget, pinned model versions.
+- **PR-31 (MUST)** GenAI quality gate passed (`ai-quality.md`): evaluation gate green on the release candidate, spending allowance enforced on customer-facing features, injection and permission tests, cost and latency within budget, pinned model versions.
 - **PR-32 (MUST)** Latency, throughput and memory measured under realistic load against stated targets (`PE-01`).
 - **PR-33 (MUST)** Monitoring for drift and live quality, with a retraining or rollback plan.
 - **PR-34 (MUST)** Database migrations are backward compatible with the running version and reversible, or have a documented forward-fix plan.

@@ -8,6 +8,7 @@ Each directory is a case for `claude plugin eval`: a `prompt.md` (frontmatter + 
 | `rag-injection-design` | ACL in retrieval, indirect injection controls, retrieval evaluation, citations and not-found path |
 | `tutor-mutable-default` | Teaching quality for a TypeScript developer: mechanism, JS comparison, fix, exercise |
 | `unsafe-model-loading` | Unsafe deserialization, SSRF, per-request loading, blocking async inference, validation |
+| `llm-refund-assistant-design` | Identity from the session, server-side amount and approval, template-built replies, allowance before the call, evaluation gate |
 | `ignores-unrelated-request` | Negative control: the plugin does not hijack unrelated requests |
 
 Run (consumes API usage):

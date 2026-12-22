@@ -150,7 +150,7 @@ jobs:
 - **Feature stores** for shared, point-in-time-correct features online and offline.
 - **Shadow and canary evaluation** of challengers on live traffic.
 - **Delayed labels:** proxy metrics and label-join pipelines; estimate performance with importance weighting when labels lag.
-- **LLM observability:** trace prompts, retrieval, tool calls, tokens and cost per request (MLflow tracing, OpenTelemetry); evaluation datasets run in CI (`rules/ai-quality.md` AI-50, AI-71).
+- **LLM observability:** trace prompts, retrieval, tool calls, tokens and cost per request (MLflow tracing, OpenTelemetry); evaluation datasets run as a blocking CI gate (`llm-engineering`; `rules/ai-quality.md` AI-50, AI-53, AI-71).
 - **Cost governance:** cost per prediction/request, GPU utilization, idle resource detection, budgets with alerts.
 
 ## Common Mistakes

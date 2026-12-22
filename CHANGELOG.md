@@ -2,6 +2,22 @@
 
 All notable changes to this plugin are documented here. The format follows Keep a Changelog, and versions follow semantic versioning.
 
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- Rules `AI-05` (template-built commitments), `AI-14` (no scope or unknown fields in tool input), `AI-53` (blocking evaluation gate), `AI-63` (spending allowance before the call), `AI-64` (answer cache key) and `AI-65` (evaluated routing).
+- `llm-engineering`: Redis spending allowance, tenant-safe answer cache key, cost-based routing, CI evaluation gate with a workflow, and prompt-prefix guidance.
+- `ai-security`: replies built from templates, a commitment check for free text, and role-play and competitor cases in the red-team suite.
+- Eval case `llm-refund-assistant-design`.
+- Conditional reference to Engineering Mentor's `llm-production-readiness` in `genai-engineer`.
+
+### Changed
+
+- `TE-40`: evaluations run in CI as a blocking gate; "or before release" is no longer enough.
+- `PR-31`: the release gate now includes the spending allowance for customer-facing features.
+- `ai-agents`: the tool examples refuse unknown arguments, and declaring a scope field fails at import. Previously an extra `customer_id` was dropped without a trace.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

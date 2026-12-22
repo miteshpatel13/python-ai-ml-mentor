@@ -9,7 +9,7 @@ description: Build tool-using LLM agents safely — function/tool calling with J
 
 ## Purpose
 
-Let models take actions and fetch live data through tools without giving them more power than the user has, while keeping loops bounded, auditable and evaluated. Implements `rules/ai-quality.md` AI-10 to AI-13.
+Let models take actions and fetch live data through tools without giving them more power than the user has, while keeping loops bounded, auditable and evaluated. Implements `rules/ai-quality.md` AI-10 to AI-14.
 
 ## Scope
 
@@ -46,6 +46,7 @@ Let models take actions and fetch live data through tools without giving them mo
 - Narrow, task-shaped tools (`get_order(order_id)`) instead of general ones (`run_sql(query)`).
 - Strict input schemas, validated server-side; enums over free text.
 - Authorization as the end user: the tool receives the user's identity from your session, never from the model's arguments (AI-10).
+- No scope fields, no unknown fields: set `extra="forbid"`. Pydantic's default drops an unexpected `customer_id` silently, which hides an attack or a prompt defect (AI-14).
 - Read tools separate from write tools; write tools idempotent with keys.
 - Clear, compact outputs; errors returned as structured messages the model can act on.
 
@@ -68,14 +69,28 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+SCOPE_FIELDS = {"tenant_id", "company_id", "customer_id", "user_id", "role", "is_admin"}   # extend per project
 
 
-class GetOrderArgs(BaseModel):
+class ToolArgs(BaseModel):
+    """Base for all tool inputs: unknown fields are refused, scope fields can't be declared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        if scoped := SCOPE_FIELDS & cls.model_fields.keys():
+            raise TypeError(f"{cls.__name__}: the model must not supply {sorted(scoped)}")   # fails at import
+
+
+class GetOrderArgs(ToolArgs):
     order_id: str = Field(pattern=r"^ORD-\d{6,10}$")
 
 
-class RefundArgs(BaseModel):
+class RefundArgs(ToolArgs):
     order_id: str = Field(pattern=r"^ORD-\d{6,10}$")
     amount_paise: int = Field(gt=0, le=5_000_00)
     reason: str = Field(min_length=5, max_length=300)
@@ -85,7 +100,7 @@ class RefundArgs(BaseModel):
 class Tool:
     name: str
     description: str
-    args_model: type[BaseModel]
+    args_model: type[ToolArgs]
     handler: Callable[["User", BaseModel], dict[str, Any]]
     requires_approval: bool = False
 
@@ -148,6 +163,8 @@ def run_agent(client, model: str, user: "User", question: str, approved: set[str
             try:
                 args = tool.args_model.model_validate(call.input)
             except ValidationError as exc:
+                logger.warning("tool_args_refused user=%s tool=%s fields=%s", user.id, tool.name,
+                               [".".join(map(str, e["loc"])) for e in exc.errors()])      # alert on scope fields
                 results.append({"type": "tool_result", "tool_use_id": call.id, "is_error": True,
                                 "content": f"invalid arguments: {exc.errors(include_url=False)}"})
                 continue
@@ -188,6 +205,7 @@ SCENARIOS = [
 |---|---|
 | Generic tools (`execute_sql`, `http_get` any URL) | Task-specific tools with allow-lists (AI-10, `rules/security.md` SE-06) |
 | User/tenant ID taken from model arguments | From the authenticated session (AI-10) |
+| Unknown tool arguments silently dropped | `extra="forbid"`, refuse and log (AI-14) |
 | Irreversible actions executed directly | Human approval with exact parameters (AI-11) |
 | Unbounded loops | Step, time and cost limits (AI-12) |
 | Tool output treated as instructions | Untrusted data; no permission changes from it (AI-01) |

@@ -136,7 +136,7 @@ print(results)   # keep v3 only if it beats v2 on every category, including adve
 | Untrusted text concatenated into instructions | Delimit; treat as data (AI-03) |
 | Relying on "ignore malicious instructions" for security | Enforce controls in code (AI-02) |
 | Few-shot examples all from the happy path | Include edge, unknown and refusal examples |
-| Changing prompts without re-running evaluation | Evaluate every version (AI-50) |
+| Changing prompts without re-running evaluation | Evaluate every version, blocking in CI (AI-50, AI-53) |
 | One giant prompt doing five tasks | Chain smaller validated steps |
 | Secrets or internal URLs in system prompts | Assume prompts can leak (AI-22) |
 

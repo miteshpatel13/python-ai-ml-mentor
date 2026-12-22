@@ -29,6 +29,6 @@ If `engineering-mentor` is installed, its Testing Standards and `testing-review`
 
 ## LLM and RAG
 
-- **TE-40 (MUST)** LLM features have an evaluation dataset (inputs, expected properties or reference answers) checked into the repository and run in CI or before release. Unit tests stub the model client; evaluations call the real one.
+- **TE-40 (MUST)** LLM features have an evaluation dataset (inputs, expected properties or reference answers) checked into the repository and run in CI as a blocking gate on changes to prompts, models, retrieval or tools (AI-53). Unit tests stub the model client; evaluations call the real one.
 - **TE-41 (MUST)** Test prompt-injection and data-exfiltration cases, tool-permission boundaries, and invalid structured output handling.
 - **TE-42 (SHOULD)** Retrieval has its own metrics (recall@k, MRR) on a labeled query set, separate from end-to-end answer quality.

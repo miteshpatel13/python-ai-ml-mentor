@@ -1,7 +1,7 @@
 {
   "name": "python-ai-ml-mentor",
   "description": "Python and AI/ML mentor: a structured 9-level curriculum from Python fundamentals to production AI engineering, eight specialist agents (architect, tutor, data scientist, ML, deep learning, GenAI, MLOps, AI code reviewer), skills for Python, FastAPI, NumPy/pandas, math and statistics, scikit-learn, PyTorch, transformers, RAG, fine-tuning, agents and MCP, MLOps and AI security, ML/GenAI quality governance, a Ruff lint hook and a secrets guard. Works standalone; complements engineering-mentor when both are installed.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "Mitesh Patel"
   },
